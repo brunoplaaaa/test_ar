@@ -3,12 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>AR Manual - Reacción Química (sin ARCore)</title>
+    <title>WebXR - Química AR Automática</title>
     
-    <!-- Three.js y extensiones -->
+    <!-- Three.js núcleo -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
-    
+
     <style>
         body {
             margin: 0;
@@ -17,70 +16,74 @@
             background: black;
             touch-action: none;
         }
-        #video {
+        #status {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            object-fit: cover;
-            z-index: 0;
-        }
-        canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            z-index: 10;
-            display: block;
-        }
-        .label {
-            color: white;
-            font-family: Arial, sans-serif;
-            font-size: 18px;
-            font-weight: bold;
-            text-shadow: 2px 2px 4px black;
+            top: 30px;
+            right: 30px;
             background: rgba(0,0,0,0.8);
-            padding: 6px 14px;
-            border-radius: 20px;
-            border: 1px solid rgba(255,255,255,0.5);
-            white-space: nowrap;
-            backdrop-filter: blur(2px);
+            color: #0ff;
+            padding: 14px 22px;
+            border-radius: 40px;
+            font-size: 16px;
+            border: 1px solid #00ccff;
+            backdrop-filter: blur(4px);
+            pointer-events: none;
+            z-index: 200;
+            box-shadow: 0 0 20px rgba(0,200,255,0.3);
+        }
+        #instructions {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            background: rgba(20,20,30,0.8);
+            color: #ddd;
+            padding: 16px 22px;
+            border-radius: 16px;
+            font-size: 15px;
+            backdrop-filter: blur(4px);
+            border-left: 5px solid #ffaa66;
+            pointer-events: none;
+            z-index: 200;
+            max-width: 260px;
+            line-height: 1.6;
+        }
+        #ar-button {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            background: #00ccff;
+            color: black;
+            padding: 18px 30px;
+            border-radius: 50px;
+            font-size: 20px;
+            font-weight: bold;
+            border: none;
+            box-shadow: 0 4px 20px rgba(0,200,255,0.6);
+            pointer-events: auto;
+            z-index: 300;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        #ar-button:hover {
+            transform: scale(1.05);
         }
         #info-panel {
             position: absolute;
             bottom: 30px;
             left: 30px;
-            width: 280px;
+            width: 300px;
             background: rgba(10, 20, 30, 0.9);
-            backdrop-filter: blur(5px);
+            backdrop-filter: blur(10px);
             border-left: 6px solid #00ccff;
-            border-radius: 12px;
-            padding: 18px 22px;
+            border-radius: 18px;
+            padding: 20px 25px;
             color: white;
             font-size: 16px;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
-            border: 1px solid rgba(255,255,255,0.2);
-            transition: opacity 0.3s ease;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+            border: 1px solid rgba(255,255,255,0.15);
+            transition: opacity 0.4s ease, visibility 0.4s;
             pointer-events: none;
-            z-index: 200;
-        }
-        #info-panel h3 {
-            margin: 0 0 10px 0;
-            color: #88ddff;
-            font-weight: 600;
-            font-size: 20px;
-            border-bottom: 1px solid #4488aa;
-            padding-bottom: 6px;
-        }
-        #info-panel p {
-            margin: 8px 0;
-            line-height: 1.5;
-        }
-        .highlight {
-            color: #ffaa66;
-            font-weight: bold;
+            z-index: 100;
         }
         .hidden-panel {
             opacity: 0;
@@ -90,499 +93,678 @@
             opacity: 1;
             visibility: visible;
         }
-        #status {
-            position: absolute;
-            top: 30px;
-            right: 30px;
-            background: rgba(0,0,0,0.7);
-            color: white;
-            padding: 12px 18px;
-            border-radius: 30px;
-            font-size: 16px;
-            border: 1px solid #00ccff;
-            backdrop-filter: blur(2px);
-            pointer-events: none;
-            z-index: 200;
-        }
-        #instructions {
-            position: absolute;
-            top: 30px;
-            left: 30px;
-            background: rgba(0,0,0,0.6);
-            color: #ccc;
-            padding: 12px 18px;
-            border-radius: 8px;
-            font-size: 14px;
-            pointer-events: none;
-            z-index: 200;
+        canvas {
+            display: block;
         }
     </style>
 </head>
 <body>
-    <!-- Video de la cámara -->
-    <video id="video" autoplay playsinline></video>
-
-    <!-- Panel de información detallada -->
     <div id="info-panel" class="hidden-panel">
-        <h3 id="particle-title">Oxígeno (O)</h3>
-        <p><span class="highlight">Número atómico:</span> <span id="atomic-number">8</span></p>
-        <p><span class="highlight">Masa atómica:</span> <span id="atomic-mass">15.999 u</span></p>
-        <p><span class="highlight">Electronegatividad:</span> <span id="electronegativity">3.44</span></p>
-        <p><span class="highlight">Descubrimiento:</span> <span id="discovery">1774 (Priestley/Scheele)</span></p>
-        <p style="margin-top:12px; font-style:italic; color:#aaa;" id="extra-info">Esencial para la respiración celular.</p>
+        <h3 id="particle-title" style="margin-top:0; color:#88ddff;">Átomo</h3>
+        <p><span class="highlight" style="color:#ffaa66;">Información:</span> <span id="extra-info" style="color:#fff;">---</span></p>
     </div>
 
-    <!-- Estado -->
-    <div id="status">📷 Cámara activa. Toca para colocar Oxígeno</div>
+    <div id="status">🌀 Inicializando AR...</div>
     <div id="instructions">
-        👆 Toca en la pantalla para colocar Oxígeno (rojo)<br>
-        👆 Toca otra vez para colocar Hidrógeno (blanco)<br>
-        🖐️ Arrastra con 1 dedo sobre un objeto para moverlo<br>
-        ✌️ Dos dedos para escalar (global)<br>
-        🔄 Dos dedos girando para rotar (objeto seleccionado)<br>
-        👆👆 Doble tap para info
+        <strong style="color:#88ddff;">✨ Modo Automático</strong><br>
+        • Los átomos aparecen solos sobre superficies<br>
+        • Se mueven de forma autónoma<br>
+        • Acerca Oxígeno (rojo) e Hidrógeno (blanco) para crear agua<br>
+        🖐️ Arrastra con 1 dedo · ✌️ Escala con 2 dedos<br>
+        👆👆 Doble tap para ver detalles
     </div>
+    <button id="ar-button">🚀 Iniciar AR</button>
 
     <script>
-        // ========== VARIABLES GLOBALES ==========
-        const infoPanel = document.getElementById('info-panel');
-        const statusDiv = document.getElementById('status');
-        const videoElement = document.getElementById('video');
+        (async function() {
+            // --- VARIABLES GLOBALES ---
+            const infoPanel = document.getElementById('info-panel');
+            const statusDiv = document.getElementById('status');
+            const arButton = document.getElementById('ar-button');
 
-        // Modelos 3D
-        let oxygenModel, hydrogenModel, waterModel;
+            // --- ESTADO DE LA APLICACIÓN ---
+            let xrSession = null;
+            let xrReferenceSpace = null;
+            let xrHitTestSource = null;
+            let lastHitPose = null;          // Última superficie detectada
+            let automaticSpawnTimer = 0;      // Para espaciado de apariciones
 
-        // Interacción táctil
-        let selectedObject = null;
-        let isDragging = false;
-        let initialDistance = 0;
-        let initialScale = 1;
-        let initialAngle = 0;
-        let initialTouchAngle = 0;
-        let lastTap = 0;
+            // --- MODELOS ---
+            let oxygenModel = null;
+            let hydrogenModel = null;
+            let waterModel = null;
 
-        // Contador de objetos colocados
-        let objectsPlaced = 0;
+            // --- MOVIMIENTO AUTÓNOMO ---
+            let movingObjects = [];           // Lista de objetos con sus velocidades
+            const MOVE_SPEED = 0.02;          // Velocidad de desplazamiento
+            const BOUNDARY_RADIUS = 1.2;      // Área virtual de movimiento
 
-        // ========== THREE.JS SETUP ==========
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.set(0, 1, 5); // Posición inicial sobre el plano Y=0
-        camera.lookAt(0, 0, 0);
+            // --- INTERACCIÓN ---
+            let selectedObject = null;
+            let isDragging = false;
+            let initialPinchDistance = 0;
+            let initialScale = 1;
+            let lastTapTime = 0;
+            let showDetailedInfo = false;
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(window.devicePixelRatio);
-        document.body.appendChild(renderer.domElement);
+            // --- Three.js setup ---
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050510); // Azul oscuro nocturno
+            
+            const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 20);
+            
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Calidad óptima
+            renderer.xr.enabled = true;
+            renderer.shadowMap.enabled = true; // Sombras para más realismo
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
 
-        const labelRenderer = new THREE.CSS2DRenderer();
-        labelRenderer.setSize(window.innerWidth, window.innerHeight);
-        labelRenderer.domElement.style.position = 'absolute';
-        labelRenderer.domElement.style.top = '0px';
-        labelRenderer.domElement.style.left = '0px';
-        labelRenderer.domElement.style.pointerEvents = 'none';
-        document.body.appendChild(labelRenderer.domElement);
+            // --- ILUMINACIÓN CINEMATOGRÁFICA ---
+            const ambientLight = new THREE.AmbientLight(0x404060);
+            scene.add(ambientLight);
 
-        // Iluminación
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
-        scene.add(ambientLight);
-        const light1 = new THREE.DirectionalLight(0xffeedd, 1.2);
-        light1.position.set(1, 1, 1);
-        scene.add(light1);
-        const light2 = new THREE.DirectionalLight(0x99ccff, 0.8);
-        light2.position.set(-1, 0.5, 1);
-        scene.add(light2);
-        const backLight = new THREE.DirectionalLight(0xccddff, 0.5);
-        backLight.position.set(0, 0, -1);
-        scene.add(backLight);
+            const mainLight = new THREE.DirectionalLight(0xffeedd, 1.5);
+            mainLight.position.set(1, 1, 1);
+            mainLight.castShadow = true;
+            mainLight.receiveShadow = true;
+            mainLight.shadow.mapSize.width = 1024;
+            mainLight.shadow.mapSize.height = 1024;
+            mainLight.shadow.camera.near = 0.5;
+            mainLight.shadow.camera.far = 5;
+            mainLight.shadow.camera.left = -2;
+            mainLight.shadow.camera.right = 2;
+            mainLight.shadow.camera.top = 2;
+            mainLight.shadow.camera.bottom = -2;
+            scene.add(mainLight);
 
-        // ========== FUNCIONES DE CREACIÓN DE MODELOS ==========
-        function createLabel(text, color = '#ffffff', bg = '#333333') {
-            const div = document.createElement('div');
-            div.textContent = text;
-            div.style.color = color;
-            div.style.background = bg;
-            div.className = 'label';
-            return new THREE.CSS2DObject(div);
-        }
+            const fillLight = new THREE.DirectionalLight(0x99aaff, 0.8);
+            fillLight.position.set(-1, 0.5, 1);
+            scene.add(fillLight);
 
-        function createAtom(color, radius, orbitalColor, orbitalRadius = radius * 1.8, orbitalTube = 0.025, nombre = 'Átomo') {
-            const group = new THREE.Group();
-            const sphereGeo = new THREE.SphereGeometry(radius, 32, 16);
-            const sphereMat = new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.3, emissive: color, emissiveIntensity: 0.1 });
-            const sphere = new THREE.Mesh(sphereGeo, sphereMat);
-            group.add(sphere);
-            const torusGeo = new THREE.TorusGeometry(orbitalRadius, orbitalTube, 16, 32);
-            const torusMat = new THREE.MeshStandardMaterial({ color: orbitalColor, emissive: orbitalColor, emissiveIntensity: 0.2, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
-            const torus = new THREE.Mesh(torusGeo, torusMat);
-            torus.rotation.x = Math.PI / 2;
-            torus.rotation.z = 0.3;
-            group.add(torus);
-            const torus2 = new THREE.Mesh(torusGeo, torusMat);
-            torus2.rotation.y = Math.PI / 2;
-            torus2.rotation.x = 0.5;
-            torus2.scale.set(1.1, 1.1, 1.1);
-            group.add(torus2);
-            const label = createLabel(nombre, '#fff', '#333');
-            label.position.y = radius * 2.5;
-            group.add(label);
-            group.userData.label = label;
-            group.userData.type = 'atom';
-            return group;
-        }
+            const backLight = new THREE.PointLight(0x446688, 0.5);
+            backLight.position.set(0, 1, -2);
+            scene.add(backLight);
 
-        function createH2() {
-            const group = new THREE.Group();
-            const hGeo = new THREE.SphereGeometry(0.1, 24, 12);
-            const hMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.1, emissive: 0x446688, emissiveIntensity: 0.1 });
-            const h1 = new THREE.Mesh(hGeo, hMat);
-            h1.position.x = -0.15;
-            group.add(h1);
-            const h2 = new THREE.Mesh(hGeo, hMat.clone());
-            h2.position.x = 0.15;
-            group.add(h2);
-            const bondGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6);
-            const bondMat = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, roughness: 0.6, metalness: 0.8 });
-            const bond = new THREE.Mesh(bondGeo, bondMat);
-            bond.rotation.z = Math.PI / 2;
-            bond.position.x = 0;
-            group.add(bond);
-            const label = createLabel('Hidrógeno (H₂)', '#aaddff', '#1a3a4a');
-            label.position.y = 0.35;
-            group.add(label);
-            group.userData.label = label;
-            group.userData.type = 'h2';
-            return group;
-        }
+            // Pequeña niebla para profundidad
+            scene.fog = new THREE.FogExp2(0x050510, 0.8);
 
-        function createH2O() {
-            const group = new THREE.Group();
-            const oGeo = new THREE.SphereGeometry(0.16, 32, 16);
-            const oMat = new THREE.MeshStandardMaterial({ color: 0xff3333, roughness: 0.25, metalness: 0.2, emissive: 0x331111, emissiveIntensity: 0.2 });
-            const oxygen = new THREE.Mesh(oGeo, oMat);
-            group.add(oxygen);
-            const hGeo = new THREE.SphereGeometry(0.1, 24, 12);
-            const hMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.1, emissive: 0x446688, emissiveIntensity: 0.1 });
-            const h1 = new THREE.Mesh(hGeo, hMat);
-            h1.position.set(0.2, 0.15, 0);
-            group.add(h1);
-            const h2 = new THREE.Mesh(hGeo, hMat.clone());
-            h2.position.set(0.2, -0.15, 0);
-            group.add(h2);
-            const bondGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.25, 6);
-            const bondMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.5, metalness: 0.8 });
-            const bond1 = new THREE.Mesh(bondGeo, bondMat);
-            bond1.position.set(0.1, 0.075, 0);
-            bond1.rotation.z = -0.7;
-            group.add(bond1);
-            const bond2 = new THREE.Mesh(bondGeo, bondMat);
-            bond2.position.set(0.1, -0.075, 0);
-            bond2.rotation.z = 0.7;
-            group.add(bond2);
-            const label = createLabel('Agua (H₂O)', '#88ddff', '#1a4a5a');
-            label.position.y = 0.4;
-            group.add(label);
-            group.userData.label = label;
-            group.userData.type = 'water';
-            return group;
-        }
-
-        // Inicializar modelos
-        function initModels() {
-            oxygenModel = createAtom(0xff5555, 0.16, 0x88ccff, 0.28, 0.025, 'Oxígeno (O)');
-            oxygenModel.visible = false;
-            oxygenModel.userData.label.visible = false;
-            scene.add(oxygenModel);
-
-            hydrogenModel = createH2();
-            hydrogenModel.visible = false;
-            hydrogenModel.userData.label.visible = false;
-            scene.add(hydrogenModel);
-
-            waterModel = createH2O();
-            waterModel.visible = false;
-            waterModel.userData.label.visible = false;
-            scene.add(waterModel);
-        }
-        initModels();
-
-        // ========== INICIAR CÁMARA ==========
-        async function startCamera() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ 
-                    video: { 
-                        facingMode: 'environment', // cámara trasera
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    } 
+            // --- SPRITE DE ETIQUETA MEJORADO (alta resolución) ---
+            function createLabelSprite(text, bgColor = '#1e3a4a', textColor = '#ffffff') {
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 256;
+                const ctx = canvas.getContext('2d');
+                
+                // Sombra
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = 15;
+                ctx.shadowOffsetX = 4;
+                ctx.shadowOffsetY = 4;
+                
+                // Fondo con degradado
+                const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+                gradient.addColorStop(0, bgColor);
+                gradient.addColorStop(1, '#2a4a5a');
+                ctx.fillStyle = gradient;
+                
+                const radius = 40;
+                ctx.beginPath();
+                ctx.moveTo(radius, 20);
+                ctx.lineTo(canvas.width - radius, 20);
+                ctx.quadraticCurveTo(canvas.width - 20, 20, canvas.width - 20, radius);
+                ctx.lineTo(canvas.width - 20, canvas.height - radius);
+                ctx.quadraticCurveTo(canvas.width - 20, canvas.height - 20, canvas.width - radius, canvas.height - 20);
+                ctx.lineTo(radius, canvas.height - 20);
+                ctx.quadraticCurveTo(20, canvas.height - 20, 20, canvas.height - radius);
+                ctx.lineTo(20, radius);
+                ctx.quadraticCurveTo(20, 20, radius, 20);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Borde brillante
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = '#88ddff';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+                
+                // Texto con brillo
+                ctx.font = 'bold 56px "Segoe UI", Arial, sans-serif';
+                ctx.fillStyle = textColor;
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = '#00ccff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.anisotropy = 16; // Mejor calidad en ángulos
+                const material = new THREE.SpriteMaterial({ 
+                    map: texture, 
+                    depthTest: false, 
+                    depthWrite: false,
+                    transparent: true
                 });
-                videoElement.srcObject = stream;
-                videoElement.play();
-            } catch (error) {
-                console.error('Error al acceder a la cámara:', error);
-                statusDiv.innerHTML = '❌ No se pudo acceder a la cámara';
+                const sprite = new THREE.Sprite(material);
+                sprite.scale.set(0.5, 0.25, 1);
+                return sprite;
             }
-        }
-        startCamera();
 
-        // ========== GESTOS TÁCTILES (Mover, Escalar, Rotar) ==========
-        function setupTouchEvents() {
-            const canvas = renderer.domElement;
+            // --- MODELOS DE ALTA CALIDAD ---
+            function createAtom(color, radius, orbitalColor, orbitalRadius = radius * 1.8, orbitalTube = 0.025, nombre = 'Átomo') {
+                const group = new THREE.Group();
+                
+                // Núcleo con brillo interno
+                const sphereGeo = new THREE.SphereGeometry(radius, 64, 32);
+                const sphereMat = new THREE.MeshStandardMaterial({ 
+                    color, 
+                    roughness: 0.2, 
+                    metalness: 0.2, 
+                    emissive: color, 
+                    emissiveIntensity: 0.25,
+                    emissiveMap: null
+                });
+                const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+                sphere.castShadow = true;
+                sphere.receiveShadow = true;
+                group.add(sphere);
+                
+                // Orbitales animados (se rotarán en el loop)
+                const torusGeo = new THREE.TorusGeometry(orbitalRadius, orbitalTube, 24, 48);
+                const torusMat = new THREE.MeshStandardMaterial({ 
+                    color: orbitalColor, 
+                    emissive: orbitalColor, 
+                    emissiveIntensity: 0.3, 
+                    transparent: true, 
+                    opacity: 0.5, 
+                    side: THREE.DoubleSide,
+                    roughness: 0.6,
+                    metalness: 0.2
+                });
+                
+                const torus1 = new THREE.Mesh(torusGeo, torusMat);
+                torus1.rotation.x = Math.PI / 2;
+                torus1.rotation.z = 0.3;
+                group.add(torus1);
+                
+                const torus2 = new THREE.Mesh(torusGeo, torusMat.clone());
+                torus2.rotation.y = Math.PI / 2;
+                torus2.rotation.x = 0.5;
+                torus2.scale.set(1.1, 1.1, 1.1);
+                group.add(torus2);
+                
+                // Etiqueta
+                const label = createLabelSprite(nombre, '#1e3a4a', '#ffffff');
+                label.position.y = radius * 2.8;
+                group.add(label);
+                
+                group.userData.label = label;
+                group.userData.type = 'atom';
+                group.userData.orbitSpeed1 = 0.005;
+                group.userData.orbitSpeed2 = -0.003;
+                group.userData.torus1 = torus1;
+                group.userData.torus2 = torus2;
+                return group;
+            }
 
-            canvas.addEventListener('touchstart', (e) => {
-                if (e.touches.length === 1) {
-                    // Seleccionar objeto para arrastrar
-                    const touch = e.touches[0];
-                    const coords = new THREE.Vector2(
-                        (touch.clientX / window.innerWidth) * 2 - 1,
-                        -(touch.clientY / window.innerHeight) * 2 + 1
-                    );
-                    const raycaster = new THREE.Raycaster();
-                    raycaster.setFromCamera(coords, camera);
+            function createH2() {
+                const group = new THREE.Group();
+                const hGeo = new THREE.SphereGeometry(0.1, 32, 16);
+                const hMat = new THREE.MeshStandardMaterial({ 
+                    color: 0xffffff, 
+                    roughness: 0.25, 
+                    metalness: 0.2, 
+                    emissive: 0x88aaff, 
+                    emissiveIntensity: 0.2 
+                });
+                
+                const h1 = new THREE.Mesh(hGeo, hMat);
+                h1.position.x = -0.15;
+                h1.castShadow = true;
+                h1.receiveShadow = true;
+                group.add(h1);
+                
+                const h2 = new THREE.Mesh(hGeo, hMat.clone());
+                h2.position.x = 0.15;
+                h2.castShadow = true;
+                h2.receiveShadow = true;
+                group.add(h2);
+                
+                const bondGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.3, 8);
+                const bondMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.5, metalness: 0.8, emissive: 0x446688, emissiveIntensity: 0.1 });
+                const bond = new THREE.Mesh(bondGeo, bondMat);
+                bond.rotation.z = Math.PI / 2;
+                bond.position.x = 0;
+                bond.castShadow = true;
+                bond.receiveShadow = true;
+                group.add(bond);
+                
+                const label = createLabelSprite('Hidrógeno (H₂)', '#1e3a4a', '#aaddff');
+                label.position.y = 0.4;
+                group.add(label);
+                
+                group.userData.label = label;
+                group.userData.type = 'h2';
+                return group;
+            }
+
+            function createH2O() {
+                const group = new THREE.Group();
+                
+                // Oxígeno
+                const oGeo = new THREE.SphereGeometry(0.16, 48, 24);
+                const oMat = new THREE.MeshStandardMaterial({ 
+                    color: 0xff5555, 
+                    roughness: 0.2, 
+                    metalness: 0.2, 
+                    emissive: 0x442222, 
+                    emissiveIntensity: 0.3 
+                });
+                const oxygen = new THREE.Mesh(oGeo, oMat);
+                oxygen.castShadow = true;
+                oxygen.receiveShadow = true;
+                group.add(oxygen);
+                
+                // Hidrógenos
+                const hGeo = new THREE.SphereGeometry(0.1, 32, 16);
+                const hMat = new THREE.MeshStandardMaterial({ 
+                    color: 0xffffff, 
+                    roughness: 0.25, 
+                    metalness: 0.2, 
+                    emissive: 0x88aaff, 
+                    emissiveIntensity: 0.2 
+                });
+                
+                const h1 = new THREE.Mesh(hGeo, hMat);
+                h1.position.set(0.2, 0.15, 0);
+                h1.castShadow = true;
+                h1.receiveShadow = true;
+                group.add(h1);
+                
+                const h2 = new THREE.Mesh(hGeo, hMat.clone());
+                h2.position.set(0.2, -0.15, 0);
+                h2.castShadow = true;
+                h2.receiveShadow = true;
+                group.add(h2);
+                
+                // Enlaces
+                const bondGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.25, 8);
+                const bondMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.4, metalness: 0.9, emissive: 0x446688, emissiveIntensity: 0.1 });
+                
+                const bond1 = new THREE.Mesh(bondGeo, bondMat);
+                bond1.position.set(0.1, 0.075, 0);
+                bond1.rotation.z = -0.7;
+                bond1.castShadow = true;
+                bond1.receiveShadow = true;
+                group.add(bond1);
+                
+                const bond2 = new THREE.Mesh(bondGeo, bondMat);
+                bond2.position.set(0.1, -0.075, 0);
+                bond2.rotation.z = 0.7;
+                bond2.castShadow = true;
+                bond2.receiveShadow = true;
+                group.add(bond2);
+                
+                const label = createLabelSprite('Agua (H₂O)', '#1e4a5a', '#88ddff');
+                label.position.y = 0.45;
+                group.add(label);
+                
+                group.userData.label = label;
+                group.userData.type = 'water';
+                return group;
+            }
+
+            // --- INICIALIZAR MODELOS Y AÑADIRLOS OCULTOS ---
+            function initModels() {
+                oxygenModel = createAtom(0xff5555, 0.16, 0x88ccff, 0.28, 0.025, 'Oxígeno (O)');
+                oxygenModel.visible = false;
+                scene.add(oxygenModel);
+
+                hydrogenModel = createH2();
+                hydrogenModel.visible = false;
+                scene.add(hydrogenModel);
+
+                waterModel = createH2O();
+                waterModel.visible = false;
+                scene.add(waterModel);
+            }
+            initModels();
+
+            // --- SISTEMA DE MOVIMIENTO AUTÓNOMO ---
+            function initMovingObject(obj) {
+                movingObjects.push({
+                    obj: obj,
+                    velocity: new THREE.Vector3(
+                        (Math.random() - 0.5) * MOVE_SPEED,
+                        0,
+                        (Math.random() - 0.5) * MOVE_SPEED
+                    )
+                });
+            }
+
+            function updateMovements() {
+                movingObjects.forEach(item => {
+                    const obj = item.obj;
+                    if (!obj.visible) return;
                     
-                    const objects = [oxygenModel, hydrogenModel, waterModel].filter(obj => obj.visible);
-                    const intersects = raycaster.intersectObjects(objects, true);
+                    // Mover
+                    obj.position.x += item.velocity.x;
+                    obj.position.z += item.velocity.z;
                     
-                    if (intersects.length > 0) {
-                        let obj = intersects[0].object;
-                        while (obj.parent && obj.parent !== scene) {
-                            obj = obj.parent;
-                        }
-                        selectedObject = obj;
-                        isDragging = true;
-                        e.preventDefault();
+                    // Rebote en bordes virtuales (centro en el punto de spawn)
+                    if (obj.position.x > BOUNDARY_RADIUS) { obj.position.x = BOUNDARY_RADIUS; item.velocity.x *= -1; }
+                    if (obj.position.x < -BOUNDARY_RADIUS) { obj.position.x = -BOUNDARY_RADIUS; item.velocity.x *= -1; }
+                    if (obj.position.z > BOUNDARY_RADIUS) { obj.position.z = BOUNDARY_RADIUS; item.velocity.z *= -1; }
+                    if (obj.position.z < -BOUNDARY_RADIUS) { obj.position.z = -BOUNDARY_RADIUS; item.velocity.z *= -1; }
+                    
+                    // Pequeña rotación
+                    obj.rotation.y += 0.01;
+                    obj.rotation.x += 0.005;
+                });
+                
+                // Animar orbitales de los átomos
+                if (oxygenModel.visible) {
+                    if (oxygenModel.userData.torus1) oxygenModel.userData.torus1.rotation.z += 0.01;
+                    if (oxygenModel.userData.torus2) oxygenModel.userData.torus2.rotation.x += 0.008;
+                }
+            }
+
+            // --- SPAWN AUTOMÁTICO ---
+            function trySpawnAtom() {
+                if (!lastHitPose || !xrReferenceSpace) return;
+                
+                const pos = new THREE.Vector3(
+                    lastHitPose.transform.position.x,
+                    lastHitPose.transform.position.y,
+                    lastHitPose.transform.position.z
+                );
+                
+                // Si no hay oxígeno, crear uno
+                if (!oxygenModel.visible) {
+                    oxygenModel.position.copy(pos);
+                    oxygenModel.visible = true;
+                    oxygenModel.scale.setScalar(1);
+                    initMovingObject(oxygenModel);
+                    statusDiv.innerHTML = '🟢 Oxígeno apareció automáticamente';
+                } 
+                // Si ya hay oxígeno y no hay hidrógeno, crear hidrógeno en otra posición cercana
+                else if (!hydrogenModel.visible) {
+                    // Desplazar ligeramente para que no coincida
+                    pos.x += 0.3;
+                    pos.z += 0.2;
+                    hydrogenModel.position.copy(pos);
+                    hydrogenModel.visible = true;
+                    hydrogenModel.scale.setScalar(1);
+                    initMovingObject(hydrogenModel);
+                    statusDiv.innerHTML = '⚪ Hidrógeno apareció automáticamente';
+                }
+                // Si ya están ambos, no spawnear más (o podrías reemplazar el más antiguo)
+            }
+
+            // --- LÓGICA DE FUSIÓN ---
+            function checkFusion() {
+                if (oxygenModel.visible && hydrogenModel.visible) {
+                    const distance = oxygenModel.position.distanceTo(hydrogenModel.position);
+                    if (distance < 0.4) {
+                        // Crear agua
+                        waterModel.position.copy(oxygenModel.position).add(hydrogenModel.position).multiplyScalar(0.5);
+                        waterModel.quaternion.copy(oxygenModel.quaternion).slerp(hydrogenModel.quaternion, 0.5);
+                        waterModel.scale.setScalar((oxygenModel.scale.x + hydrogenModel.scale.x) / 2);
+                        
+                        oxygenModel.visible = false;
+                        hydrogenModel.visible = false;
+                        waterModel.visible = true;
+                        
+                        // Quitar de movingObjects y añadir agua
+                        movingObjects = movingObjects.filter(item => item.obj !== oxygenModel && item.obj !== hydrogenModel);
+                        initMovingObject(waterModel);
+                        
+                        statusDiv.innerHTML = '💧 ¡Reacción! Se ha formado agua';
                     }
-                } else if (e.touches.length === 2) {
-                    // Iniciar pinch y rotación
-                    const touch1 = e.touches[0];
-                    const touch2 = e.touches[1];
-                    const dx = touch1.clientX - touch2.clientX;
-                    const dy = touch1.clientY - touch2.clientY;
-                    initialDistance = Math.sqrt(dx * dx + dy * dy);
+                }
+                
+                // Si falta alguno, ocultar agua (por si acaso)
+                if (!oxygenModel.visible || !hydrogenModel.visible) {
+                    waterModel.visible = false;
+                }
+            }
+
+            // --- PANEL DE INFORMACIÓN MEJORADO ---
+            function updateInfoPanelContent() {
+                let title = '', info = '';
+                if (waterModel.visible) {
+                    title = 'Agua (H₂O)';
+                    info = 'Molécula polar · Disolvente universal · Punto de ebullición 100°C';
+                } else if (oxygenModel.visible) {
+                    title = 'Oxígeno (O)';
+                    info = 'Nº atómico 8 · Masa 15.999 u · Electronegatividad 3.44 · Esencial para la vida';
+                } else if (hydrogenModel.visible) {
+                    title = 'Hidrógeno (H₂)';
+                    info = 'Nº atómico 1 · Masa 1.008 u · Elemento más abundante · Combustible estelar';
+                } else {
+                    title = 'Esperando superficie...';
+                    info = 'Apunta a una superficie plana para generar átomos automáticamente.';
+                }
+                document.getElementById('particle-title').innerText = title;
+                document.getElementById('extra-info').innerText = info;
+            }
+
+            function toggleDetailedInfo() {
+                showDetailedInfo = !showDetailedInfo;
+                if (showDetailedInfo) {
+                    updateInfoPanelContent();
+                    infoPanel.classList.remove('hidden-panel');
+                    infoPanel.classList.add('visible-panel');
+                } else {
+                    infoPanel.classList.remove('visible-panel');
+                    infoPanel.classList.add('hidden-panel');
+                }
+            }
+
+            // --- WEBXR: INICIAR SESIÓN AR ---
+            async function startAR() {
+                if (!navigator.xr) {
+                    alert('❌ WebXR no está disponible. Usa Chrome Android con ARCore.');
+                    return;
+                }
+
+                try {
+                    const session = await navigator.xr.requestSession('immersive-ar', {
+                        requiredFeatures: ['hit-test', 'local-floor']
+                    });
+                    xrSession = session;
                     
-                    if (selectedObject) {
-                        initialScale = selectedObject.scale.x;
-                        initialTouchAngle = Math.atan2(dy, dx);
-                        const euler = new THREE.Euler().setFromQuaternion(selectedObject.quaternion, 'YXZ');
-                        initialAngle = euler.y;
-                    } else {
-                        // Escalar todos los visibles
+                    await renderer.xr.setSession(session);
+                    
+                    xrReferenceSpace = await session.requestReferenceSpace('local-floor');
+                    
+                    const viewerSpace = await session.requestReferenceSpace('viewer');
+                    xrHitTestSource = await session.requestHitTestSource({
+                        space: viewerSpace
+                    });
+
+                    arButton.style.display = 'none';
+                    statusDiv.innerHTML = '✅ AR activo · Detectando superficies...';
+                    
+                    // Resetear estado
+                    movingObjects = [];
+                    oxygenModel.visible = false;
+                    hydrogenModel.visible = false;
+                    waterModel.visible = false;
+
+                    // --- LOOP DE ANIMACIÓN XR ---
+                    const onXRFrame = (time, frame) => {
+                        if (!xrSession) return;
+                        xrSession.requestAnimationFrame(onXRFrame);
+                        
+                        // Hit test continuo
+                        if (frame && xrHitTestSource) {
+                            const hitTestResults = frame.getHitTestResults(xrHitTestSource);
+                            if (hitTestResults.length > 0) {
+                                const pose = hitTestResults[0].getPose(xrReferenceSpace);
+                                if (pose) {
+                                    lastHitPose = pose;
+                                    statusDiv.innerHTML = '📌 Superficie detectada · Generando átomos...';
+                                    
+                                    // Spawn automático cada cierto tiempo
+                                    automaticSpawnTimer++;
+                                    if (automaticSpawnTimer > 30) { // ~ cada 30 frames
+                                        trySpawnAtom();
+                                        automaticSpawnTimer = 0;
+                                    }
+                                }
+                            } else {
+                                statusDiv.innerHTML = '🔍 Mueve la cámara para buscar una superficie';
+                            }
+                        }
+                        
+                        // Movimiento autónomo
+                        updateMovements();
+                        
+                        // Verificar fusión
+                        checkFusion();
+                    };
+                    
+                    xrSession.requestAnimationFrame(onXRFrame);
+                    
+                } catch (e) {
+                    console.error(e);
+                    alert('Error al iniciar AR: ' + e.message);
+                }
+            }
+
+            // --- EVENTOS TÁCTILES PARA INTERACCIÓN MANUAL ---
+            function setupTouchEvents() {
+                const canvas = renderer.domElement;
+
+                canvas.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 1) {
+                        // Seleccionar objeto (si tocan sobre él)
+                        const touch = e.touches[0];
+                        const coords = new THREE.Vector2(
+                            (touch.clientX / window.innerWidth) * 2 - 1,
+                            -(touch.clientY / window.innerHeight) * 2 + 1
+                        );
+                        const raycaster = new THREE.Raycaster();
+                        raycaster.setFromCamera(coords, camera);
+                        
+                        const objects = [];
+                        if (oxygenModel.visible) objects.push(oxygenModel);
+                        if (hydrogenModel.visible) objects.push(hydrogenModel);
+                        if (waterModel.visible) objects.push(waterModel);
+                        
+                        const intersects = raycaster.intersectObjects(objects, true);
+                        
+                        if (intersects.length > 0) {
+                            let obj = intersects[0].object;
+                            while (obj.parent && obj.parent !== scene) {
+                                obj = obj.parent;
+                            }
+                            selectedObject = obj;
+                            isDragging = true;
+                            
+                            // Detener movimiento autónomo mientras se arrastra
+                            const movingItem = movingObjects.find(item => item.obj === selectedObject);
+                            if (movingItem) {
+                                movingItem.velocity.set(0, 0, 0);
+                            }
+                            e.preventDefault();
+                        }
+                    } else if (e.touches.length === 2) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        initialPinchDistance = Math.sqrt(dx * dx + dy * dy);
+                        
                         if (oxygenModel.visible) initialScale = oxygenModel.scale.x;
                         else if (hydrogenModel.visible) initialScale = hydrogenModel.scale.x;
                         else if (waterModel.visible) initialScale = waterModel.scale.x;
-                        else initialScale = 1;
+                        e.preventDefault();
                     }
-                    e.preventDefault();
-                }
-            }, { passive: false });
+                }, { passive: false });
 
-            canvas.addEventListener('touchmove', (e) => {
-                if (e.touches.length === 1 && isDragging && selectedObject) {
-                    // Mover objeto por el plano Y=0 (suelo virtual)
-                    const touch = e.touches[0];
-                    const coords = new THREE.Vector2(
-                        (touch.clientX / window.innerWidth) * 2 - 1,
-                        -(touch.clientY / window.innerHeight) * 2 + 1
-                    );
-                    const raycaster = new THREE.Raycaster();
-                    raycaster.setFromCamera(coords, camera);
-                    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-                    const target = new THREE.Vector3();
-                    if (raycaster.ray.intersectPlane(plane, target)) {
-                        selectedObject.position.copy(target);
-                        selectedObject.position.y = 0;
-                    }
-                    e.preventDefault();
-                } else if (e.touches.length === 2) {
-                    // Escalar y rotar
-                    const touch1 = e.touches[0];
-                    const touch2 = e.touches[1];
-                    const dx = touch1.clientX - touch2.clientX;
-                    const dy = touch1.clientY - touch2.clientY;
-                    const distance = Math.sqrt(dx * dx + dy * dy);
-                    
-                    // ESCALAR
-                    const scaleFactor = distance / initialDistance;
-                    let newScale = initialScale * scaleFactor;
-                    newScale = Math.max(0.2, Math.min(3.0, newScale));
-                    
-                    if (selectedObject) {
-                        selectedObject.scale.setScalar(newScale);
+                canvas.addEventListener('touchmove', (e) => {
+                    if (e.touches.length === 1 && isDragging && selectedObject) {
+                        const touch = e.touches[0];
+                        const coords = new THREE.Vector2(
+                            (touch.clientX / window.innerWidth) * 2 - 1,
+                            -(touch.clientY / window.innerHeight) * 2 + 1
+                        );
+                        const raycaster = new THREE.Raycaster();
+                        raycaster.setFromCamera(coords, camera);
                         
-                        // ROTAR (solo objeto seleccionado)
-                        const currentAngle = Math.atan2(dy, dx);
-                        const deltaAngle = currentAngle - initialTouchAngle;
-                        selectedObject.rotateY(deltaAngle);
-                        initialTouchAngle = currentAngle;
-                    } else {
-                        // Escalar todos los visibles
-                        if (oxygenModel.visible) oxygenModel.scale.setScalar(newScale);
-                        if (hydrogenModel.visible) hydrogenModel.scale.setScalar(newScale);
-                        if (waterModel.visible) waterModel.scale.setScalar(newScale);
-                    }
-                    
-                    initialDistance = distance;
-                    initialScale = selectedObject ? selectedObject.scale.x : initialScale;
-                    e.preventDefault();
-                }
-            }, { passive: false });
-
-            canvas.addEventListener('touchend', (e) => {
-                if (e.touches.length === 0) {
-                    isDragging = false;
-                    selectedObject = null;
-                }
-                
-                // Doble tap para info
-                const currentTime = new Date().getTime();
-                const tapLength = currentTime - lastTap;
-                if (tapLength < 300 && tapLength > 0) {
-                    toggleDetailedInfo();
-                    e.preventDefault();
-                }
-                lastTap = currentTime;
-            });
-        }
-        setupTouchEvents();
-
-        // ========== COLOCAR OBJETOS CON UN TOQUE ==========
-        function setupPlacementEvents() {
-            const canvas = renderer.domElement;
-
-            canvas.addEventListener('touchstart', (e) => {
-                // Solo colocamos si es un solo toque y NO estamos arrastrando
-                if (e.touches.length === 1 && !isDragging) {
-                    // Detectar si tocamos sobre un objeto existente
-                    const touch = e.touches[0];
-                    const coords = new THREE.Vector2(
-                        (touch.clientX / window.innerWidth) * 2 - 1,
-                        -(touch.clientY / window.innerHeight) * 2 + 1
-                    );
-                    const raycaster = new THREE.Raycaster();
-                    raycaster.setFromCamera(coords, camera);
-                    
-                    const objects = [oxygenModel, hydrogenModel, waterModel].filter(obj => obj.visible);
-                    const intersects = raycaster.intersectObjects(objects, true);
-                    
-                    // Si no tocamos ningún objeto, colocamos uno nuevo
-                    if (intersects.length === 0) {
                         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
                         const target = new THREE.Vector3();
                         if (raycaster.ray.intersectPlane(plane, target)) {
-                            if (objectsPlaced === 0) {
-                                oxygenModel.position.copy(target);
-                                oxygenModel.visible = true;
-                                oxygenModel.userData.label.visible = true;
-                                oxygenModel.scale.setScalar(1);
-                                objectsPlaced = 1;
-                                statusDiv.innerHTML = '✅ Oxígeno colocado. Toca otra superficie para Hidrógeno.';
-                            } else if (objectsPlaced === 1) {
-                                hydrogenModel.position.copy(target);
-                                hydrogenModel.visible = true;
-                                hydrogenModel.userData.label.visible = true;
-                                hydrogenModel.scale.setScalar(1);
-                                objectsPlaced = 2;
-                                statusDiv.innerHTML = '✅ Ambos colocados. Acerca los objetos para la reacción.';
+                            selectedObject.position.copy(target);
+                            selectedObject.position.y = 0;
+                        }
+                        e.preventDefault();
+                    } else if (e.touches.length === 2) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        const scaleFactor = distance / initialPinchDistance;
+                        const newScale = Math.max(0.5, Math.min(2, initialScale * scaleFactor));
+                        
+                        if (oxygenModel.visible) oxygenModel.scale.setScalar(newScale);
+                        if (hydrogenModel.visible) hydrogenModel.scale.setScalar(newScale);
+                        if (waterModel.visible) waterModel.scale.setScalar(newScale);
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+
+                canvas.addEventListener('touchend', (e) => {
+                    if (e.touches.length === 0) {
+                        if (isDragging && selectedObject) {
+                            // Restaurar velocidad aleatoria al soltar
+                            const movingItem = movingObjects.find(item => item.obj === selectedObject);
+                            if (movingItem) {
+                                movingItem.velocity.set(
+                                    (Math.random() - 0.5) * MOVE_SPEED,
+                                    0,
+                                    (Math.random() - 0.5) * MOVE_SPEED
+                                );
                             }
                         }
+                        isDragging = false;
+                        selectedObject = null;
                     }
-                }
-            }, { passive: false });
-        }
-        setupPlacementEvents();
-
-        // ========== PANEL DE INFORMACIÓN ==========
-        let showDetailedInfo = false;
-        function toggleDetailedInfo() {
-            showDetailedInfo = !showDetailedInfo;
-            if (showDetailedInfo) {
-                updateInfoPanelContent();
-                infoPanel.classList.remove('hidden-panel');
-                infoPanel.classList.add('visible-panel');
-            } else {
-                infoPanel.classList.remove('visible-panel');
-                infoPanel.classList.add('hidden-panel');
-            }
-        }
-
-        function updateInfoPanelContent() {
-            if (waterModel.visible) {
-                document.getElementById('particle-title').innerText = 'Agua (H₂O)';
-                document.getElementById('atomic-number').innerText = '10 (total)';
-                document.getElementById('atomic-mass').innerText = '18.015 u';
-                document.getElementById('electronegativity').innerText = 'O: 3.44 / H: 2.20';
-                document.getElementById('discovery').innerText = 'Conocida desde la antigüedad';
-                document.getElementById('extra-info').innerText = 'Molécula polar, disolvente universal.';
-            } else if (oxygenModel.visible) {
-                document.getElementById('particle-title').innerText = 'Oxígeno (O)';
-                document.getElementById('atomic-number').innerText = '8';
-                document.getElementById('atomic-mass').innerText = '15.999 u';
-                document.getElementById('electronegativity').innerText = '3.44 (Pauling)';
-                document.getElementById('discovery').innerText = '1774 - Priestley, Scheele';
-                document.getElementById('extra-info').innerText = 'Gas incoloro, esencial para la vida.';
-            } else if (hydrogenModel.visible) {
-                document.getElementById('particle-title').innerText = 'Hidrógeno (H₂)';
-                document.getElementById('atomic-number').innerText = '1';
-                document.getElementById('atomic-mass').innerText = '1.008 u';
-                document.getElementById('electronegativity').innerText = '2.20';
-                document.getElementById('discovery').innerText = '1766 - Henry Cavendish';
-                document.getElementById('extra-info').innerText = 'Elemento más abundante del universo.';
-            } else {
-                document.getElementById('particle-title').innerText = 'Sin objetos';
-                document.getElementById('atomic-number').innerText = '--';
-                document.getElementById('atomic-mass').innerText = '--';
-                document.getElementById('electronegativity').innerText = '--';
-                document.getElementById('discovery').innerText = '--';
-                document.getElementById('extra-info').innerText = 'Toca el suelo para colocar oxígeno e hidrógeno.';
-            }
-        }
-
-        // ========== REACCIÓN QUÍMICA ==========
-        function checkFusion() {
-            if (oxygenModel.visible && hydrogenModel.visible) {
-                const distance = oxygenModel.position.distanceTo(hydrogenModel.position);
-                if (distance < 0.3) {
-                    if (!waterModel.visible) {
-                        // Opcional: sonido
-                    }
-                    oxygenModel.visible = false;
-                    oxygenModel.userData.label.visible = false;
-                    hydrogenModel.visible = false;
-                    hydrogenModel.userData.label.visible = false;
                     
-                    waterModel.position.copy(oxygenModel.position).add(hydrogenModel.position).multiplyScalar(0.5);
-                    waterModel.quaternion.copy(oxygenModel.quaternion).slerp(hydrogenModel.quaternion, 0.5);
-                    waterModel.scale.setScalar((oxygenModel.scale.x + hydrogenModel.scale.x) / 2);
-                    waterModel.visible = true;
-                    waterModel.userData.label.visible = true;
+                    const currentTime = new Date().getTime();
+                    const tapLength = currentTime - lastTapTime;
+                    if (tapLength < 300 && tapLength > 0) {
+                        toggleDetailedInfo();
+                        e.preventDefault();
+                    }
+                    lastTapTime = currentTime;
+                });
+            }
+            setupTouchEvents();
+
+            // --- BOTÓN DE INICIO ---
+            arButton.addEventListener('click', startAR);
+
+            // --- LOOP DE RENDER (para modo no AR) ---
+            function animate() {
+                if (!xrSession) {
+                    renderer.render(scene, camera);
                 }
+                requestAnimationFrame(animate);
             }
-            if (!oxygenModel.visible || !hydrogenModel.visible || 
-                (oxygenModel.visible && hydrogenModel.visible && oxygenModel.position.distanceTo(hydrogenModel.position) >= 0.3)) {
-                waterModel.visible = false;
-                waterModel.userData.label.visible = false;
-            }
-        }
+            animate();
 
-        // ========== RENDER LOOP ==========
-        function animate() {
-            requestAnimationFrame(animate);
-            checkFusion();
-            renderer.render(scene, camera);
-            labelRenderer.render(scene, camera);
-        }
-        animate();
+            // --- REDIMENSIONAR ---
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
 
-        // ========== RESIZE ==========
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            labelRenderer.setSize(window.innerWidth, window.innerHeight);
-        });
-
-        // Panel oculto al inicio
-        infoPanel.classList.add('hidden-panel');
+            // Inicializar panel oculto
+            infoPanel.classList.add('hidden-panel');
+            statusDiv.innerHTML = '🌍 Presiona "Iniciar AR" para comenzar';
+        })();
     </script>
 </body>
 </html>
